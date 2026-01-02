@@ -446,22 +446,7 @@
     <!-- Meetings Section -->
     <section class="meetings-section">
       <div class="meetings-header">Upcoming Meetings</div>
-      <div class="meeting-card">
-        <span class="meeting-status">Pending Approval</span>
-        <div class="meeting-title">Test Meeting</div>
-        <span class="meeting-type">Physical</span>
-        <div class="meeting-date">Wednesday, November 26, 2025</div>
-        <div class="meeting-time"><strong>Time:</strong> 10:10 <span>(45 minutes)</span></div>
-        <div class="meeting-location"><strong>Location:</strong> Not specified</div>
-      </div>
-      <div class="meeting-card">
-        <span class="meeting-status approved">Approved</span>
-        <div class="meeting-title">Chapter Review</div>
-        <span class="meeting-type">Virtual</span>
-        <div class="meeting-date">Monday, November 18, 2025</div>
-        <div class="meeting-time"><strong>Time:</strong> 09:00 <span>(30 minutes)</span></div>
-        <div class="meeting-location"><strong>Location:</strong> Zoom</div>
-      </div>
+      <div id="meetings-container"></div>
     </section>
   </div>
 
@@ -474,11 +459,11 @@
       <input type="time" id="meetingTime"/>
       <select id="meetingDuration">
         <option value="">Select Duration</option>
-        <option value="1">15 minutes</option>
-        <option value="2">30 minutes</option>
-        <option value="3">1 hour</option>
-        <option value="4">1 hour 30 minutes</option>
-        <option value="5">2 hours</option>
+        <option value="0">15 minutes</option>
+        <option value="1">30 minutes</option>
+        <option value="2">1 hour</option>
+        <option value="3">1 hour 30 minutes</option>
+        <option value="4">2 hours</option>
       </select>
       <select id="meetingType">
         <option value="1">In person</option>
@@ -534,8 +519,6 @@
         const urlParams = new URLSearchParams(window.location.search);
         const userId = urlParams.get("userId");
 
-        console.log("Meeting Type: " +type);
-
         fetch("/meetings/", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -550,9 +533,11 @@
             agenda: agenda,
             studentId: userId
           })
-        })
-
-
+        }).then(
+                response => response.json()
+        ).then(
+                calendar.refetchEvents()
+        )
       } else {
         notyf.error('Please fill in all fields.');
       }
@@ -583,7 +568,7 @@
         initialView: "dayGridMonth",
         selectable: true,
 
-        events: "/meetings", // GET meetings
+        events: "/meetings/calendar", // GET meetings
 
         select: function (info) {
           openModal(info);
@@ -591,6 +576,62 @@
       });
 
       calendar.render();
+
+      fetch("/meetings/upcoming")
+        .then(response => {
+          if (!response.ok) {
+            throw new Error("Failed to load meetings");
+          }
+          return response.json();
+        })
+        .then(meetings => {
+          const container = document.getElementById("meetings-container");
+          container.innerHTML = ""; // clear existing content
+          meetings.forEach(meeting => {
+            const card = document.createElement("div");
+            card.className = "meeting-card";
+
+            card.innerHTML = `
+              <span class="meeting-status ${meeting.meetingState === 'APPROVED' ? 'approved' : ''}">
+                ${meeting.meetingState === 'APPROVED' ? 'Approved' : 'Pending Approval'}
+              </span>
+
+              <div class="meeting-title">${meeting.title}</div>
+
+              <span class="meeting-type">${meeting.meetingType === 'IN_PERSON' ? 'In Person' : 'Online'}</span>
+
+              <div class="meeting-date">
+                ${formatDate(meeting.meetingStart)}
+              </div>
+
+              <div class="meeting-time">
+                <strong>Duration :</strong>
+                <span>${meeting.meetingDuration}</span>
+              </div>
+              <div class="meeting-location">
+                <strong>Location:</strong> ${meeting.location ?? "Not required"}
+              </div>
+              <div class="meeting-location">
+                <strong>Link:</strong> ${meeting.link ?? "Not required"}
+              </div>
+            `;
+
+                  container.appendChild(card);
+                });
+              })
+              .catch(error => {
+                console.error(error);
+              });
+
+      function formatDate(dateStr) {
+        const date = new Date(dateStr);
+        return date.toLocaleDateString("en-US", {
+          weekday: "long",
+          year: "numeric",
+          month: "long",
+          day: "numeric"
+        });
+      }
     });
 
     (function () {
@@ -599,7 +640,7 @@
         if(value === '1'){
           document.getElementById('meetingLink').style.display = 'none';
           document.getElementById('meetingLocation').style.display = 'block';
-        }else if (value === '2'){
+        }else if (value === '0'){
           document.getElementById('meetingLink').style.display = 'block';
           document.getElementById('meetingLocation').style.display = 'none';
         }
